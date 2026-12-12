@@ -35,12 +35,14 @@ CONFIG_FILE = "hr_config.json"
 
 # 初期の階級基準（ポイント と 必要活動時間[時間]）
 DEFAULT_RANKS = {
-    "2等陸士": {"points": 0, "hours": 0.0},
-    "1等陸士": {"points": 5, "hours": 2.0},
-    "陸士長": {"points": 12, "hours": 5.0},
-    "3等陸曹": {"points": 20, "hours": 10.0},
-    "2等陸曹": {"points": 30, "hours": 20.0},
-    "1等陸曹": {"points": 45, "hours": 35.0},
+    "二等陸士": {"points": 3, "hours": 5.0},
+    "一等陸士": {"points": 5, "hours": 10.0},
+    "陸士長": {"points": 6, "hours": 15.0},
+    "三等陸曹": {"points": 10, "hours": 20.0},
+    "二等陸曹": {"points": 15, "hours": 25.0},
+    "一等陸曹": {"points": 20, "hours": 35.0},
+    "陸曹長": {"points": 23, "hours": 50.0},
+    "幹部候補生": {"points": 30, "hours": 60.0},
 }
 
 
@@ -402,7 +404,6 @@ async def rank_check(interaction: discord.Interaction, member: discord.Member | 
         )
         return
 
-    # 必要ポイント→必要時間の順で並べる
     sorted_ranks = sorted(ranks_data.items(), key=lambda x: get_rank_req(x[1]))
 
     current_rank_name = "未到達（新隊員）"
@@ -427,20 +428,26 @@ async def rank_check(interaction: discord.Interaction, member: discord.Member | 
         pt_status = "✅ 達成済み" if rem_pt == 0 else f"あと **{rem_pt} pt**"
         hr_status = "✅ 達成済み" if rem_mins == 0 else f"あと **{format_minutes(rem_mins)}**"
 
+        extra_note = ""
+        if next_rank_name == "三等陸曹":
+            extra_note = "\n※ 三等陸曹への昇任は基準に加えて訓令第9条の条件修了が必要です。"
+
         next_info = (
             f"🎯 **次の目標階級：** **{next_rank_name}**\n"
             f"・ポイント条件（基準 `{next_req_pt} pt`）：{pt_status}\n"
-            f"・活動時間条件（基準 `{next_req_hours}時間`）：{hr_status}"
+            f"・活動時間条件（基準 `{next_req_hours}時間`）：{hr_status}{extra_note}"
         )
     else:
         next_info = "👑 **すべての昇任基準を満たしています！**"
 
-    table_lines = []
+    point_lines = []
+    hour_lines = []
     for r_name, raw_req in sorted_ranks:
         req_pt, req_hours = get_rank_req(raw_req)
-        cleared = (current_pt >= req_pt) and (current_hours >= req_hours)
-        mark = "✅" if cleared else "🔒"
-        table_lines.append(f"{mark} **{r_name}**：`{req_pt} pt` ＆ `{req_hours}時間`")
+        pt_mark = "✅" if current_pt >= req_pt else "🔒"
+        hr_mark = "✅" if current_hours >= req_hours else "🔒"
+        point_lines.append(f"{pt_mark} **{r_name}**：`{req_pt} pt`")
+        hour_lines.append(f"{hr_mark} **{r_name}**：`{req_hours}時間`")
 
     embed = discord.Embed(
         title=f"🎖️ 昇任資格判定 — {target.display_name}",
@@ -452,15 +459,16 @@ async def rank_check(interaction: discord.Interaction, member: discord.Member | 
         ),
         color=discord.Color.purple(),
     )
-    embed.add_field(name="📋 昇任基準一覧（ポイント ＆ 活動時間）", value="\n".join(table_lines), inline=False)
+    embed.add_field(name="💰 昇任基準一覧（ポイント）", value="\n".join(point_lines), inline=False)
+    embed.add_field(name="⏱️ 昇任基準一覧（活動時間）", value="\n".join(hour_lines), inline=False)
     await interaction.response.send_message(embed=embed)
 
 
 @tree.command(name="rank_set", description="【管理者のみ】階級ごとの昇任条件（必要ポイント＆必要活動時間）を設定します")
 @app_commands.describe(
-    rank_name="階級名（例：3等陸曹）",
-    required_points="必要な累計ポイント数（例：20）",
-    required_hours="必要な累計活動時間（時間単位・小数可。例：10 または 2.5）",
+    rank_name="階級名（例：三等陸曹）",
+    required_points="必要な累計ポイント数（例：10）",
+    required_hours="必要な累計活動時間（時間単位・小数可。例：20 または 2.5）",
 )
 async def rank_set(
     interaction: discord.Interaction,
