@@ -77,7 +77,7 @@ def is_admin(interaction: discord.Interaction) -> bool:
 
 
 def can_give_points(interaction: discord.Interaction) -> bool:
-    """管理者、または指定されたポイント付与ロール保持者か判定"""
+    """管理者、または指定された担当ロール保持者か判定"""
     if is_admin(interaction):
         return True
     role_id = config_data.get("point_giver_role_id")
@@ -97,8 +97,8 @@ def format_minutes(total_minutes: int) -> str:
 # ==========================================
 # 1. ポイント管理（/point_*）
 # ==========================================
-@tree.command(name="point_role_set", description="【管理者のみ】ポイントを付与できる担当ロールを設定します")
-@app_commands.describe(role="ポイント付与権限を与えるロール")
+@tree.command(name="point_role_set", description="【管理者のみ】ポイントを付与・活動修正できる担当ロールを設定します")
+@app_commands.describe(role="担当権限を与えるロール")
 async def point_role_set(interaction: discord.Interaction, role: discord.Role):
     if not is_admin(interaction):
         await interaction.response.send_message("⛔ この設定を行えるのはサーバーの管理者だけです。", ephemeral=True)
@@ -107,7 +107,7 @@ async def point_role_set(interaction: discord.Interaction, role: discord.Role):
     config_data["point_giver_role_id"] = role.id
     save_json(CONFIG_FILE, config_data)
     await interaction.response.send_message(
-        f"✅ ポイント付与担当ロールを **{role.mention}** に設定しました！（このロールを持つ隊員と管理者が `/point_add` を使用できます）",
+        f"✅ 担当ロールを **{role.mention}** に設定しました！（このロールを持つ隊員と管理者が `/point_add` や `/duty_adjust` を使用できます）",
         ephemeral=True,
     )
 
@@ -330,7 +330,7 @@ async def duty_check(interaction: discord.Interaction, member: discord.Member | 
     await interaction.response.send_message(embed=embed)
 
 
-@tree.command(name="duty_adjust", description="【管理者のみ】押し忘れ等のため活動時間を修正・強制終了します")
+@tree.command(name="duty_adjust", description="【担当ロール・管理者】押し忘れ等のため活動時間を修正・強制終了します")
 @app_commands.describe(
     member="対象の隊員",
     minutes="増減する時間（分単位。例：60 で+1時間、-120 で2時間削除、0 なら強制リセットのみ）",
@@ -342,8 +342,11 @@ async def duty_adjust(
     minutes: int,
     force_stop: bool = False,
 ):
-    if not is_admin(interaction):
-        await interaction.response.send_message("⛔ 活動記録を修正できるのはサーバーの管理者だけです。", ephemeral=True)
+    if not can_give_points(interaction):
+        await interaction.response.send_message(
+            "⛔ 活動記録を修正する権限（指定ロールまたは管理者権限）がありません。",
+            ephemeral=True,
+        )
         return
 
     uid = str(member.id)
